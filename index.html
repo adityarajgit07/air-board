@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="AirBoard – Real-time AI Air Gesture-Based Virtual Drawing Studio powered by MediaPipe Hand Landmarker. Made by Aditya." />
+  <title>AirBoard – Air Gesture Drawing Studio | Made by Aditya</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Studio Header -->
+    <header class="app-header">
+      <div class="brand-group">
+        <div class="brand-logo" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 19l7-7 3 3-7 7-3-3z"></path>
+            <path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"></path>
+            <path d="M2 2l7.586 7.586"></path>
+            <circle cx="11" cy="11" r="2"></circle>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div class="brand-title-row">
+            <h1>AirBoard</h1>
+            <span class="version-badge">STUDIO</span>
+          </div>
+          <p class="brand-subtitle">Air Gesture Drawing Studio</p>
+        </div>
+      </div>
+
+      <div class="header-right">
+        <div id="globalStatusPill" class="status-pill status-idle" role="status" aria-live="polite">
+          <span class="status-dot"></span>
+          <span id="globalStatusText">Ready — Click Start Camera</span>
+        </div>
+        <div class="creator-badge" title="Application Creator">
+          <span class="creator-dot"></span>
+          <span>Made by Aditya</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Non-Silent Error / Diagnostic Banner -->
+    <div id="errorBanner" class="error-banner hidden" role="alert" aria-live="assertive">
+      <div class="error-banner-icon" aria-hidden="true">!</div>
+      <div class="error-banner-content">
+        <strong id="errorTitle">System Notice</strong>
+        <p id="errorMessage">An unexpected issue occurred.</p>
+      </div>
+      <button id="dismissErrorBtn" type="button" class="icon-btn" aria-label="Dismiss alert" title="Dismiss">
+        &times;
+      </button>
+    </div>
+
+    <!-- Main Studio Workspace -->
+    <main class="studio-workspace">
+      <!-- Left Sidebar: Webcam Feed, Gesture State & Controls -->
+      <aside class="control-sidebar">
+        <!-- Camera Vision Panel -->
+        <section class="panel camera-panel" aria-labelledby="cameraPanelHeading">
+          <div class="panel-header">
+            <h2 id="cameraPanelHeading">Camera &amp; Hand Tracking</h2>
+            <span id="delegateBadge" class="telemetry-chip">AI: Standby</span>
+          </div>
+
+          <div class="camera-viewport" id="cameraViewport">
+            <!-- Live Webcam Video (Always visible behind transparent overlay) -->
+            <video id="webcamVideo" autoplay playsinline muted></video>
+            <!-- Transparent Hand Landmark Skeleton Overlay -->
+            <canvas id="overlayCanvas"></canvas>
+
+            <!-- Idle Placeholder shown ONLY while camera is stopped -->
+            <div id="cameraPlaceholder" class="camera-placeholder">
+              <div class="placeholder-icon" aria-hidden="true">
+                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                  <circle cx="12" cy="13" r="4"></circle>
+                </svg>
+              </div>
+              <p class="placeholder-title">Webcam Inactive</p>
+              <p class="placeholder-hint">Click <strong>Start Camera</strong> to enable real-time index-finger air drawing.</p>
+            </div>
+
+            <!-- Live Gesture State HUD -->
+            <div class="camera-hud-bottom">
+              <span id="gestureBadge" class="gesture-badge gesture-none">No Hand Detected</span>
+              <span id="fpsCounter" class="fps-badge">0 FPS</span>
+            </div>
+          </div>
+
+          <div class="camera-controls">
+            <button id="startCameraBtn" type="button" class="btn btn-primary">
+              <span class="btn-icon" aria-hidden="true">&#9654;</span>
+              <span>Start Camera</span>
+            </button>
+            <button id="stopCameraBtn" type="button" class="btn btn-danger" disabled>
+              <span class="btn-icon" aria-hidden="true">&#9632;</span>
+              <span>Stop Camera</span>
+            </button>
+          </div>
+
+          <p id="cameraStatusMessage" class="status-caption">
+            Camera stopped. Allow webcam permission when prompted.
+          </p>
+        </section>
+
+        <!-- Gesture Guide & Smoothing Settings Panel -->
+        <section class="panel gesture-panel" aria-labelledby="gesturePanelHeading">
+          <div class="panel-header">
+            <h2 id="gesturePanelHeading">Gesture Controls</h2>
+            <span id="trackingLatency" class="telemetry-chip">0.0 ms</span>
+          </div>
+
+          <ul class="gesture-guide-list">
+            <li class="gesture-item">
+              <span class="gesture-tag tag-draw">DRAW</span>
+              <span><strong>Raise Index Finger</strong> alone (keep middle, ring &amp; pinky curled)</span>
+            </li>
+            <li class="gesture-item">
+              <span class="gesture-tag tag-pause">PAUSE</span>
+              <span><strong>Lower Index Finger</strong> or open hand to hover without drawing</span>
+            </li>
+          </ul>
+
+          <div class="slider-control-group">
+            <div class="slider-label-row">
+              <label for="smoothingSlider">Pointer Stability (Jitter Filter)</label>
+              <span id="smoothingValue" class="value-readout">Balanced</span>
+            </div>
+            <input
+              id="smoothingSlider"
+              type="range"
+              min="1"
+              max="5"
+              step="1"
+              value="3"
+              aria-label="Pointer stability level"
+            />
+          </div>
+        </section>
+
+        <!-- Brush & Color Settings Panel -->
+        <section class="panel tools-panel" aria-labelledby="brushPanelHeading">
+          <div class="panel-header">
+            <h2 id="brushPanelHeading">Brush &amp; Palette</h2>
+            <span id="activeModeLabel" class="telemetry-chip">Mode: Brush</span>
+          </div>
+
+          <!-- Tool Mode Buttons -->
+          <div class="mode-toggle-row" role="group" aria-label="Drawing tool mode">
+            <button id="brushModeBtn" type="button" class="btn btn-tool active" aria-pressed="true">
+              Brush
+            </button>
+            <button id="eraserModeBtn" type="button" class="btn btn-tool" aria-pressed="false">
+              Eraser
+            </button>
+          </div>
+
+          <!-- Brush Size Slider -->
+          <div class="slider-control-group">
+            <div class="slider-label-row">
+              <label for="brushSizeSlider">Brush Size</label>
+              <span id="brushSizeValue" class="value-readout">8 px</span>
+            </div>
+            <div class="brush-size-row">
+              <input
+                id="brushSizeSlider"
+                type="range"
+                min="2"
+                max="48"
+                step="1"
+                value="8"
+                aria-label="Brush size in pixels"
+              />
+              <span id="brushSizePreview" class="brush-dot-preview" aria-hidden="true"></span>
+            </div>
+          </div>
+
+          <!-- Color Swatches & Custom Picker -->
+          <div class="color-section">
+            <div class="slider-label-row">
+              <span>Stroke Color</span>
+              <span id="activeColorHex" class="value-readout">#38BDF8</span>
+            </div>
+
+            <div class="color-swatches" id="colorSwatches" role="group" aria-label="Preset brush colors">
+              <button type="button" class="swatch active" data-color="#38bdf8" style="--swatch-color: #38bdf8;" aria-label="Electric Blue" title="Electric Blue"></button>
+              <button type="button" class="swatch" data-color="#f8fafc" style="--swatch-color: #f8fafc;" aria-label="Pure White" title="Pure White"></button>
+              <button type="button" class="swatch" data-color="#34d399" style="--swatch-color: #34d399;" aria-label="Emerald Green" title="Emerald Green"></button>
+              <button type="button" class="swatch" data-color="#fbbf24" style="--swatch-color: #fbbf24;" aria-label="Warm Amber" title="Warm Amber"></button>
+              <button type="button" class="swatch" data-color="#fb7185" style="--swatch-color: #fb7185;" aria-label="Coral Rose" title="Coral Rose"></button>
+              <button type="button" class="swatch" data-color="#a78bfa" style="--swatch-color: #a78bfa;" aria-label="Soft Violet" title="Soft Violet"></button>
+              <button type="button" class="swatch" data-color="#fb923c" style="--swatch-color: #fb923c;" aria-label="Vibrant Orange" title="Vibrant Orange"></button>
+              <label class="custom-color-wrapper" title="Custom Color Picker">
+                <input id="customColorPicker" type="color" value="#38bdf8" aria-label="Custom color picker" />
+                <span class="custom-color-icon">+</span>
+              </label>
+            </div>
+          </div>
+        </section>
+      </aside>
+
+      <!-- Right Main Panel: Responsive Drawing Board -->
+      <section class="board-panel" aria-labelledby="boardHeading">
+        <div class="board-toolbar">
+          <div class="board-title-group">
+            <h2 id="boardHeading">Virtual Drawing Board</h2>
+            <span class="board-hint">Air gesture or mouse/touch supported</span>
+          </div>
+
+          <div class="board-actions" role="toolbar" aria-label="Canvas history and export actions">
+            <button id="undoBtn" type="button" class="btn btn-secondary" disabled title="Undo last stroke (Ctrl+Z)">
+              Undo
+            </button>
+            <button id="redoBtn" type="button" class="btn btn-secondary" disabled title="Redo stroke (Ctrl+Y)">
+              Redo
+            </button>
+            <button id="clearBtn" type="button" class="btn btn-secondary" title="Clear entire canvas">
+              Clear
+            </button>
+            <button id="savePngBtn" type="button" class="btn btn-accent" title="Download artwork as PNG">
+              Save PNG
+            </button>
+          </div>
+        </div>
+
+        <div id="canvasStage" class="canvas-stage">
+          <!-- Committed Artwork Layer -->
+          <canvas id="drawingCanvas" aria-label="AirBoard virtual drawing canvas"></canvas>
+          <!-- Non-destructive Live Fingertip Hover Cursor Layer -->
+          <canvas id="cursorCanvas" aria-hidden="true"></canvas>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Pure ES Module Entry Point -->
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
